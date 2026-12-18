@@ -128,7 +128,7 @@ input[type="date"]{min-height:50px}
   function mname(key){ var p = key.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-PH", { month: "long" }); }
   var NOW = mkey(new Date());
   var state = { pockets: [], dues: {}, loans: [], cats: DEFAULT_CATS.slice(), active: null };
-  var ui = { openGroup: null, showAll: false, addKind: "due", loanEdit: null, loanDel: null, view: "wallet", payId: null, dueEdit: null, dd: null, month: NOW, mode: null, f: null, confirmDel: false, editId: null, cat: "Food", err: "", manage: false, addingCat: false, catErr: "", dAmt: "", dNote: "" };
+  var ui = { openGroup: null, showAll: false, showUpcomingAll: false, addKind: "due", loanEdit: null, loanDel: null, view: "wallet", payId: null, dueEdit: null, dd: null, month: NOW, mode: null, f: null, confirmDel: false, editId: null, cat: "Food", err: "", manage: false, addingCat: false, catErr: "", dAmt: "", dNote: "" };
   function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
   try {
@@ -196,6 +196,12 @@ input[type="date"]{min-height:50px}
     state.loans.forEach(function(l){ if (l.startKey < min) min = l.startKey; });
     return min;
   }
+  function latestScheduled(){
+    var max = shift(NOW, 1);
+    Object.keys(state.dues).forEach(function(k){ if (state.dues[k].length && k > max) max = k; });
+    state.loans.forEach(function(l){ var end = shift(l.startKey, l.months - 1); if (end > max) max = end; });
+    return max;
+  }
   function lastStart(pk, key){
     var best = null;
     Object.keys(pk.months).forEach(function(k){ if (k < key && (best === null || k > best)) best = k; });
@@ -229,7 +235,7 @@ input[type="date"]{min-height:50px}
     return n;
   }
   function monthNav(){
-    var canPrev = ui.month > earliest(), canNext = ui.month < shift(NOW, 1);
+    var canPrev = ui.month > earliest(), canNext = ui.month < latestScheduled();
     return '<div class="mnav"><button class="mb" id="pm" aria-label="Previous month"' + (canPrev ? "" : " disabled") + '>\u2039</button>' +
       '<div class="mt">' + mlabel(ui.month) + (ui.month === NOW ? "" : '<button class="link" id="tonow">Back to this month</button>') + '</div>' +
       '<button class="mb" id="nm" aria-label="Next month"' + (canNext ? "" : " disabled") + '>\u203A</button></div>';
@@ -271,11 +277,11 @@ input[type="date"]{min-height:50px}
   }
   function monthItems(key){
     var raw = (state.dues[key] || []).map(function(d){
-      return { id: d.id, kind: "due", ref: d, name: d.name, amount: d.amount, day: d.day, paid: d.paid ? { ts: d.paid, pid: d.pid, eid: d.eid } : null, label: "" };
+      return { id: d.id, kind: "due", ref: d, key: key, name: d.name, amount: d.amount, day: d.day, paid: d.paid ? { ts: d.paid, pid: d.pid, eid: d.eid, paidMonth: d.paidMonth } : null, label: "" };
     });
     state.loans.forEach(function(l){
       var i = monthIdx(l.startKey, key);
-      if (i >= 0 && i < l.months) raw.push({ id: "L" + l.id, kind: "loan", ref: l, name: l.name, amount: loanMonthly(l), day: l.day, paid: l.paid[key] || null, label: (i + 1) + " of " + l.months });
+      if (i >= 0 && i < l.months) raw.push({ id: "L" + l.id, kind: "loan", ref: l, key: key, name: l.name, amount: loanMonthly(l), day: l.day, paid: l.paid[key] || null, label: (i + 1) + " of " + l.months });
     });
     var groups = {}, order = [];
     raw.forEach(function(it){
@@ -296,8 +302,28 @@ input[type="date"]{min-height:50px}
         paid: unpaid.length ? null : { ts: ts }, label: g.length + " combined" + (paidN ? ", " + paidN + " paid" : "") };
     }).sort(function(a, b){ return a.day - b.day; });
   }
+  function upcomingItems(){
+    var keys = {};
+    Object.keys(state.dues).forEach(function(k){ if (k > NOW && state.dues[k].length) keys[k] = 1; });
+    state.loans.forEach(function(l){
+      for (var i = 0; i < l.months; i++) { var k = shift(l.startKey, i); if (k > NOW) keys[k] = 1; }
+    });
+    var items = [];
+    Object.keys(keys).sort().forEach(function(k){
+      monthItems(k).forEach(function(it){
+        it.key = k;
+        var parts = it.parts || [it];
+        parts.forEach(function(p){ p.key = k; });
+        if (parts.some(function(p){ return !p.paid; })) items.push(it);
+      });
+    });
+    return items;
+  }
   function findItem(id){
-    var items = monthItems(ui.month);
+    return findItemAt(ui.month, id);
+  }
+  function findItemAt(key, id){
+    var items = monthItems(key);
     for (var i = 0; i < items.length; i++) {
       if (items[i].id === id) return items[i];
       if (items[i].parts) for (var j = 0; j < items[i].parts.length; j++) if (items[i].parts[j].id === id) return items[i].parts[j];
@@ -515,17 +541,18 @@ input[type="date"]{min-height:50px}
       info.pid = q.id; info.eid = eid;
     }
     parts.forEach(function(p){
-      if (p.kind === "due") { p.ref.paid = ts; p.ref.pid = info.pid; p.ref.eid = info.eid; }
-      else p.ref.paid[ui.month] = { ts: ts, pid: info.pid, eid: info.eid };
+      if (p.kind === "due") { p.ref.paid = ts; p.ref.pid = info.pid; p.ref.eid = info.eid; p.ref.paidMonth = ui.month; }
+        else p.ref.paid[p.key || ui.month] = { ts: ts, pid: info.pid, eid: info.eid, paidMonth: ui.month };
     });
   }
   function unpayItem(it){
     (it.parts || [it]).forEach(function(p){
       if (!p.paid) return;
-      var q = p.paid.pid ? pocketById(p.paid.pid) : null, m = q && q.months[ui.month];
+      var payMonth = p.paid.paidMonth || p.key || ui.month;
+      var q = p.paid.pid ? pocketById(p.paid.pid) : null, m = q && q.months[payMonth];
       if (m && p.paid.eid) m.entries = m.entries.filter(function(e){ return e.id !== p.paid.eid; });
-      if (p.kind === "due") { p.ref.paid = null; p.ref.pid = null; p.ref.eid = null; }
-      else delete p.ref.paid[ui.month];
+      if (p.kind === "due") { p.ref.paid = null; p.ref.pid = null; p.ref.eid = null; p.ref.paidMonth = null; }
+      else delete p.ref.paid[p.key || ui.month];
     });
   }
   function dueEditForm(it){
@@ -638,7 +665,7 @@ input[type="date"]{min-height:50px}
     state.active = pk.id;
     var mo = pk.months[ui.month] || null;
     if (state.cats.indexOf(ui.cat) < 0) ui.cat = state.cats[0];
-    var canPrev = ui.month > earliest(), canNext = ui.month < shift(NOW, 1);
+    var canPrev = ui.month > earliest(), canNext = ui.month < latestScheduled();
 
     var head = segHTML() + alertHTML() + monthNav() +
       '<div class="tabs" role="tablist" aria-label="Pockets">' + state.pockets.map(function(q){
@@ -679,6 +706,21 @@ input[type="date"]{min-height:50px}
       var payHTML = '<h2>To pay in ' + mname(ui.month) + (pitems.length ? '<span class="h2s">' + peso(pleft) + ' left</span>' : '') + '</h2>' +
         (pitems.length ? '<p class="lbl" style="margin:0 0 8px">Tap Pay to take it from <b>' + esc(pk.name) + '</b>.</p><ul>' + prow + '</ul>' : '<p class="empty">Nothing to pay this month.</p>') +
         '<button class="link" id="mgpay">' + (pitems.length ? "Add or manage payments" : "Add a payment") + '</button>';
+      var upcoming = ui.month === NOW ? upcomingItems() : [];
+      var upcomingTotal = 0, upcomingCount = 0;
+      upcoming.forEach(function(it){
+        (it.parts || [it]).forEach(function(p){ if (!p.paid) { upcomingTotal += p.amount; upcomingCount++; } });
+      });
+      var upcomingShown = ui.showUpcomingAll ? upcoming : upcoming.slice(0, 6);
+      var upcomingRows = upcomingShown.map(function(it){
+        var when = dueDate(it.key, it.day).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+        return '<li><div class="t"><div class="n">' + esc(it.name) + (it.label ? '<span class="tag">' + it.label + '</span>' : '') + '</div>' +
+          '<div class="d">' + mlabel(it.key) + ' ' + when + '</div></div><div class="a">' + peso(it.amount) + '</div>' +
+          '<button class="pay" data-earlypay="' + esc(it.id) + '" data-earlymonth="' + it.key + '">Pay now</button></li>';
+      }).join("");
+      var upcomingHTML = upcomingTotal > 0 ? '<h2>Upcoming payments <span class="h2s">' + upcomingCount + ' payments · ' + peso(upcomingTotal) + ' left</span></h2>' +
+        '<p class="lbl" style="margin:0 0 8px">Pay early from this month’s selected pocket.</p><ul>' + upcomingRows + '</ul>' +
+        (upcoming.length > 6 ? '<button class="link" id="upall">' + (ui.showUpcomingAll ? 'Show fewer' : 'Show all ' + upcoming.length + ' payments') + '</button>' : '') : '';
       app.innerHTML = head +
         '<div class="card note" aria-live="polite"><div class="lbl">' + esc(pk.name) + ' remaining</div>' +
         '<div class="big' + (t.left < 0 ? ' neg' : '') + '">' + peso(t.left) + '</div>' +
@@ -690,7 +732,7 @@ input[type="date"]{min-height:50px}
         chips(ui.cat) +
         '<p class="err" id="err" role="alert">' + (ui.editId ? "" : esc(ui.err)) + '</p>' +
         '<div class="row"><button id="out">\u2212 Expense</button><button class="in" id="in">+ Income</button></div></div>' +
-        payHTML + summary(mo, t) + monthList(pk) +
+        payHTML + upcomingHTML + summary(mo, t) + monthList(pk) +
         '<h2>History</h2>' +
         (list ? '<ul>' + list + '</ul>' + histBtn : '<p class="empty">No entries yet. Add your first expense above.</p>') +
         '<div class="foot"><button class="link" id="editpk">Edit pocket</button>' + delBtn + '</div>';
@@ -746,6 +788,15 @@ input[type="date"]{min-height:50px}
     var ah = document.getElementById("allhist");
     if (ah) ah.onclick = function(){ ui.showAll = !ui.showAll; render(); };
     document.getElementById("mgpay").onclick = function(){ ui.view = "dues"; ui.err = ""; render(); };
+    var upall = document.getElementById("upall");
+    if (upall) upall.onclick = function(){ ui.showUpcomingAll = !ui.showUpcomingAll; render(); };
+    Array.prototype.forEach.call(document.querySelectorAll("[data-earlypay]"), function(b){
+      b.onclick = function(){
+        var it = findItemAt(b.getAttribute("data-earlymonth"), b.getAttribute("data-earlypay"));
+        if (!it) return;
+        payItem(it, pk.id); save(); render();
+      };
+    });
     Array.prototype.forEach.call(document.querySelectorAll("[data-wpay]"), function(b){
       b.onclick = function(){ var it = findItem(b.getAttribute("data-wpay")); if (!it) return; payItem(it, pk.id); save(); render(); };
     });
