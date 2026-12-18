@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Wallet: Money Tracker</title>
+<meta name="claude:search" content="A simple personal money tracker. Keep separate pockets of money, like a budget and an allowance, each with its own balance and its own amount for every month, with past months saved. Also tracks payments you owe, like ShopeePayLater or a GCash loan, including installment loans with interest and a number of months that repeat every month, with due dates and a Mark paid button. Log expenses by category and extra income, and watch each remaining balance update. Shows a spending summary by category, and an editable history. Works like a budget or wallet tracker in Philippine pesos.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -51,7 +52,8 @@ button.link{background:none;color:var(--muted);font-weight:500;padding:6px 0;tex
 .chip.add{border-style:dashed;color:var(--muted)}
 .addrow{grid-template-columns:1fr auto}
 .addrow button{padding:12px 20px}
-h2{font:700 17px/1.2 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;margin:30px 0 10px}
+h2{font:700 17px/1.2 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;margin:30px 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.h2s{font:400 14px "DM Sans",system-ui,sans-serif;color:var(--muted)}
 ul{list-style:none;margin:0;padding:0 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
 li{display:flex;align-items:center;gap:8px;padding:13px 0;border-bottom:1px solid var(--line)}
 li:last-child{border-bottom:0}
@@ -87,6 +89,19 @@ li.edit .t{display:grid;gap:8px}
 .mrow[aria-current="true"]{font-weight:700}
 .mrow .mv{font-size:13px;color:var(--muted);font-weight:400;text-align:right}
 label.lbl{display:block;margin-bottom:-4px}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:4px;margin-bottom:14px}
+.seg button{background:none;color:var(--muted);padding:10px;border-radius:10px;font-weight:700}
+.seg button[aria-selected="true"]{background:var(--ink);color:var(--bg)}
+.alert{width:100%;text-align:left;background:var(--surface);color:var(--out);border:1.5px solid var(--out);border-radius:14px;padding:12px 14px;margin-bottom:14px;font-weight:700}
+li.due{display:block}
+.due .top{display:flex;align-items:center;gap:12px}
+.acts{display:flex;align-items:center;gap:8px;margin-top:10px}
+.acts .sp{flex:1}
+.pay{background:var(--in);color:var(--on-in);padding:9px 14px;font-size:14px;border-radius:10px;font-weight:700}
+.st{font-weight:500}.st.bad{color:var(--out)}.st.ok{color:var(--in)}
+.payrow{display:grid;gap:10px;margin-top:12px}
+.fl{display:grid;gap:4px}
+.due .a .d{text-align:right;font-weight:400}
 .setup p{margin:0 0 14px}
 @media (prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
@@ -105,8 +120,8 @@ label.lbl{display:block;margin-bottom:-4px}
   function mlabel(key){ var p = key.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-PH", { month: "long", year: "numeric" }); }
   function mname(key){ var p = key.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-PH", { month: "long" }); }
   var NOW = mkey(new Date());
-  var state = { pockets: [], cats: DEFAULT_CATS.slice(), active: null };
-  var ui = { month: NOW, mode: null, f: null, confirmDel: false, editId: null, cat: "Food", err: "", manage: false, addingCat: false, catErr: "", dAmt: "", dNote: "" };
+  var state = { pockets: [], dues: {}, loans: [], cats: DEFAULT_CATS.slice(), active: null };
+  var ui = { showAll: false, addKind: "due", loanEdit: null, loanDel: null, view: "wallet", payId: null, dueEdit: null, dd: null, month: NOW, mode: null, f: null, confirmDel: false, editId: null, cat: "Food", err: "", manage: false, addingCat: false, catErr: "", dAmt: "", dNote: "" };
   function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
 
   try {
@@ -122,6 +137,16 @@ label.lbl{display:block;margin-bottom:-4px}
   } catch (e) {}
   if (!Array.isArray(state.cats) || !state.cats.length) state.cats = DEFAULT_CATS.slice();
   if (!Array.isArray(state.pockets)) state.pockets = [];
+  if (!state.dues || typeof state.dues !== "object" || Array.isArray(state.dues)) state.dues = {};
+  Object.keys(state.dues).forEach(function(k){
+    var l = state.dues[k];
+    state.dues[k] = Array.isArray(l) ? l.filter(function(d){ return d && typeof d.id === "string" && typeof d.name === "string" && typeof d.amount === "number" && typeof d.day === "number"; }) : [];
+  });
+  if (!Array.isArray(state.loans)) state.loans = [];
+  state.loans = state.loans.filter(function(l){
+    return l && typeof l.id === "string" && typeof l.name === "string" && typeof l.principal === "number" && typeof l.rate === "number" &&
+      typeof l.months === "number" && typeof l.day === "number" && typeof l.startKey === "string";
+  }).map(function(l){ if (!l.paid || typeof l.paid !== "object") l.paid = {}; return l; });
   state.pockets = state.pockets.map(function(q){
     if (q && !q.months && typeof q.start === "number" && Array.isArray(q.entries)) {
       q.months = {}; q.months[NOW] = { start: q.start, entries: q.entries }; delete q.start; delete q.entries;
@@ -160,6 +185,8 @@ label.lbl{display:block;margin-bottom:-4px}
   function earliest(){
     var min = NOW;
     state.pockets.forEach(function(q){ Object.keys(q.months).forEach(function(k){ if (k < min) min = k; }); });
+    Object.keys(state.dues).forEach(function(k){ if (state.dues[k].length && k < min) min = k; });
+    state.loans.forEach(function(l){ if (l.startKey < min) min = l.startKey; });
     return min;
   }
   function lastStart(pk, key){
@@ -167,7 +194,283 @@ label.lbl{display:block;margin-bottom:-4px}
     Object.keys(pk.months).forEach(function(k){ if (k < key && (best === null || k > best)) best = k; });
     return best === null ? "" : String(pk.months[best].start);
   }
-  function goMonth(k){ ui.month = k; ui.editId = null; ui.err = ""; ui.confirmDel = false; ui.dAmt = ""; ui.dNote = ""; render(); }
+  function goMonth(k){ ui.month = k; ui.editId = null; ui.err = ""; ui.confirmDel = false; ui.dAmt = ""; ui.dNote = ""; ui.payId = null; ui.dueEdit = null; ui.dd = null; ui.showAll = false; render(); }
+
+  function dueDate(key, day){ var p = key.split("-"); var last = new Date(+p[0], +p[1], 0).getDate(); return new Date(+p[0], +p[1] - 1, Math.min(day, last)); }
+  function daysLeft(key, day){ var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate()); return Math.round((dueDate(key, day) - t) / 864e5); }
+  function attention(){
+    var n = 0, lim = shift(NOW, 1), keys = {};
+    Object.keys(state.dues).forEach(function(k){ keys[k] = 1; });
+    state.loans.forEach(function(l){ for (var i = 0; i < l.months; i++) keys[shift(l.startKey, i)] = 1; });
+    Object.keys(keys).forEach(function(k){
+      if (k > lim) return;
+      monthItems(k).forEach(function(it){ if (!it.paid && daysLeft(k, it.day) <= 3) n++; });
+    });
+    return n;
+  }
+  function monthNav(){
+    var canPrev = ui.month > earliest(), canNext = ui.month < shift(NOW, 1);
+    return '<div class="mnav"><button class="mb" id="pm" aria-label="Previous month"' + (canPrev ? "" : " disabled") + '>\u2039</button>' +
+      '<div class="mt">' + mlabel(ui.month) + (ui.month === NOW ? "" : '<button class="link" id="tonow">Back to this month</button>') + '</div>' +
+      '<button class="mb" id="nm" aria-label="Next month"' + (canNext ? "" : " disabled") + '>\u203A</button></div>';
+  }
+  function segHTML(){
+    var n = attention();
+    return '<div class="seg" role="tablist"><button id="vw" role="tab" aria-selected="' + (ui.view === "wallet") + '">Wallet</button>' +
+      '<button id="vd" role="tab" aria-selected="' + (ui.view === "dues") + '">To pay' + (n ? ' (' + n + ')' : '') + '</button></div>';
+  }
+  function alertHTML(){
+    var n = attention();
+    return n ? '<button class="alert" id="goDues">' + n + ' payment' + (n > 1 ? 's' : '') + ' due soon or overdue. Open To pay</button>' : '';
+  }
+  function wireNav(){
+    var g = function(id){ return document.getElementById(id); };
+    g("pm").onclick = function(){ goMonth(shift(ui.month, -1)); };
+    g("nm").onclick = function(){ goMonth(shift(ui.month, 1)); };
+    if (g("tonow")) g("tonow").onclick = function(){ goMonth(NOW); };
+    g("vw").onclick = function(){ ui.view = "wallet"; ui.err = ""; render(); };
+    g("vd").onclick = function(){ ui.view = "dues"; ui.err = ""; render(); };
+    if (g("goDues")) g("goDues").onclick = function(){ ui.view = "dues"; ui.err = ""; render(); };
+  }
+  function statusOf(k, it){
+    if (it.paid) return { t: "Paid " + new Date(it.paid.ts).toLocaleDateString("en-PH", { month: "short", day: "numeric" }), c: "ok" };
+    var dl = daysLeft(k, it.day);
+    if (dl < 0) return { t: "Overdue by " + (-dl) + " day" + (dl === -1 ? "" : "s"), c: "bad" };
+    if (dl === 0) return { t: "Due today", c: "bad" };
+    return { t: "Due in " + dl + " day" + (dl === 1 ? "" : "s"), c: dl <= 3 ? "bad" : "" };
+  }
+  function monthIdx(a, b){ var x = a.split("-"), y = b.split("-"); return (+y[0] - +x[0]) * 12 + (+y[1] - +x[1]); }
+  function loanMonthly(l){ return l.exact ? l.exact : Math.round(l.principal * (1 + l.rate / 100 * l.months) / l.months * 100) / 100; }
+  function loanPaidCount(l){
+    return Object.keys(l.paid).filter(function(k){ var i = monthIdx(l.startKey, k); return i >= 0 && i < l.months; }).length;
+  }
+  function monthItems(key){
+    var items = (state.dues[key] || []).map(function(d){
+      return { id: d.id, kind: "due", ref: d, name: d.name, amount: d.amount, day: d.day, paid: d.paid ? { ts: d.paid, pid: d.pid, eid: d.eid } : null, label: "" };
+    });
+    state.loans.forEach(function(l){
+      var i = monthIdx(l.startKey, key);
+      if (i >= 0 && i < l.months) items.push({ id: "L" + l.id, kind: "loan", ref: l, name: l.name, amount: loanMonthly(l), day: l.day, paid: l.paid[key] || null, label: (i + 1) + " of " + l.months });
+    });
+    return items.sort(function(a, b){ return a.day - b.day; });
+  }
+  function findItem(id){ return monthItems(ui.month).filter(function(it){ return it.id === id; })[0]; }
+  function pocketById(id){ return state.pockets.filter(function(q){ return q.id === id; })[0]; }
+  function val(id){ var e = document.getElementById(id); return e && e.value != null ? e.value : ""; }
+
+  function duesView(){
+    var app = document.getElementById("app");
+    var list = monthItems(ui.month);
+    var left = 0, total = 0;
+    list.forEach(function(it){ total += it.amount; if (!it.paid) left += it.amount; });
+    left = Math.round(left * 100) / 100; total = Math.round(total * 100) / 100;
+    var pctPaid = total > 0 ? ((total - left) / total) * 100 : 0;
+    var dd = ui.dd || {};
+    var isLoan = ui.addKind === "loan";
+    var prevKey = null;
+    Object.keys(state.dues).forEach(function(k){ if (k < ui.month && state.dues[k].length && (prevKey === null || k > prevKey)) prevKey = k; });
+    var elig = state.pockets.filter(function(q){ return q.months[ui.month]; });
+
+    var items = list.map(function(it){
+      if (it.kind === "due" && ui.dueEdit === it.id) {
+        var d = it.ref;
+        return '<li class="edit"><div class="t"><input id="dn" maxlength="30" value="' + esc(d.name) + '" aria-label="Name">' +
+          '<div class="row"><input id="da" inputmode="decimal" value="' + d.amount + '" aria-label="Amount"><input id="dy" inputmode="numeric" maxlength="2" value="' + d.day + '" aria-label="Due day"></div>' +
+          '<p class="err" role="alert">' + esc(ui.err) + '</p><div class="row"><button class="main" id="dsave">Save</button><button class="link" id="dcancel">Cancel</button></div></div></li>';
+      }
+      var st = statusOf(ui.month, it);
+      var wh = dueDate(ui.month, it.day).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+      var payrow = "";
+      if (ui.payId === it.id) {
+        var sel = cur() && cur().months[ui.month] ? cur().id : "";
+        payrow = '<div class="payrow"><select id="payfrom" aria-label="Take from pocket"><option value="">Don\u2019t take from a pocket</option>' +
+          elig.map(function(q){ return '<option value="' + q.id + '"' + (q.id === sel ? " selected" : "") + '>Take from ' + esc(q.name) + ' (' + peso(totals(q.months[ui.month]).left) + ')</option>'; }).join("") +
+          '</select><div class="row"><button class="in" id="paycf">Confirm paid</button><button class="link" id="paycx">Cancel</button></div></div>';
+      }
+      return '<li class="due"><div class="top"><div class="t"><div class="n">' + esc(it.name) + (it.label ? '<span class="tag">' + it.label + '</span>' : '') + '</div>' +
+        '<div class="d">' + wh + ', <span class="st ' + st.c + '">' + st.t + '</span></div></div><div class="a">' + peso(it.amount) + '</div></div><div class="acts">' +
+        (it.paid ? '<button class="link" data-undo="' + it.id + '">Undo paid</button>' : '<button class="pay" data-pay="' + it.id + '">Mark paid</button>') + '<span class="sp"></span>' +
+        (it.kind === "due" ? (it.paid ? "" : '<button data-dedit="' + it.id + '" aria-label="Edit payment">\u270E</button>') + '<button data-ddel="' + it.id + '" aria-label="Delete payment">\u00D7</button>' : '') +
+        '</div>' + payrow + '</li>';
+    }).join("");
+
+    var loanRows = state.loans.map(function(l){
+      if (ui.loanEdit === l.id) {
+        return '<li class="edit"><div class="t"><label class="fl"><span class="lbl">Name</span><input id="ln" maxlength="30" value="' + esc(l.name) + '"></label>' +
+          '<div class="row"><label class="fl"><span class="lbl">Amount borrowed</span><input id="lp" inputmode="decimal" value="' + l.principal + '"></label>' +
+          '<label class="fl"><span class="lbl">Interest % a month</span><input id="lr" inputmode="decimal" value="' + l.rate + '"></label></div>' +
+          '<div class="row"><label class="fl"><span class="lbl">Number of months</span><input id="lm" inputmode="numeric" maxlength="2" value="' + l.months + '"></label>' +
+          '<label class="fl"><span class="lbl">Due day</span><input id="ly" inputmode="numeric" maxlength="2" value="' + l.day + '"></label></div>' +
+          '<label class="fl"><span class="lbl">Exact monthly payment (optional)</span><input id="lx" inputmode="decimal" value="' + (l.exact || "") + '"></label>' +
+          '<p class="err" role="alert">' + esc(ui.err) + '</p><div class="row"><button class="main" id="lsave">Save</button><button class="link" id="lcancel">Cancel</button></div></div></li>';
+      }
+      var pc = loanPaidCount(l), rem = Math.round(Math.max(0, l.months - pc) * loanMonthly(l) * 100) / 100;
+      return '<li class="due"><div class="top"><div class="t"><div class="n">' + esc(l.name) + '</div>' +
+        '<div class="d">' + l.months + ' months at ' + l.rate + '% a month, ends ' + mlabel(shift(l.startKey, l.months - 1)) + '</div>' +
+        '<div class="d">' + pc + ' of ' + l.months + ' paid, remaining ' + peso(rem) + '</div></div><div class="a">' + peso(loanMonthly(l)) + '<div class="d">a month</div></div></div>' +
+        '<div class="acts"><span class="sp"></span><button data-ledit="' + l.id + '" aria-label="Edit installment">\u270E</button>' +
+        (ui.loanDel === l.id ? '<button class="link" data-ldel="' + l.id + '">Tap again to delete this installment</button>' : '<button data-ldel="' + l.id + '" aria-label="Delete installment">\u00D7</button>') + '</div></li>';
+    }).join("");
+
+    app.innerHTML = segHTML() + monthNav() +
+      '<div class="card note" aria-live="polite"><div class="lbl">Left to pay in ' + mname(ui.month) + '</div>' +
+      '<div class="big">' + peso(left) + '</div>' +
+      '<div class="bar" role="img" aria-label="' + Math.round(pctPaid) + '% paid"><div class="fill" style="width:' + pctPaid + '%"></div></div>' +
+      '<div class="sub"><span>Paid: ' + peso(total - left) + '</span><span>Total: ' + peso(total) + '</span></div></div>' +
+      '<div class="form entry"><div class="chips" role="radiogroup" aria-label="Type of payment">' +
+      '<button type="button" class="chip" role="radio" aria-checked="' + !isLoan + '" data-kind="due">One-time payment</button>' +
+      '<button type="button" class="chip" role="radio" aria-checked="' + isLoan + '" data-kind="loan">Installment loan</button></div>' +
+      '<div class="chips"><button type="button" class="chip" data-qn="ShopeePayLater">ShopeePayLater</button><button type="button" class="chip" data-qn="GCash loan">GCash loan</button></div>' +
+      '<input id="nn" maxlength="30" placeholder="What do you need to pay?" aria-label="Name" value="' + esc(dd.name || "") + '">' +
+      '<div class="row"><input class="amt" id="na" inputmode="decimal" placeholder="' + (isLoan ? "Amount borrowed" : "Amount") + '" aria-label="' + (isLoan ? "Amount borrowed" : "Amount") + '" value="' + esc(dd.amt || "") + '">' +
+      '<input class="amt" id="ny" inputmode="numeric" maxlength="2" placeholder="Due day" aria-label="Due day of the month, 1 to 31" value="' + esc(dd.day || "") + '"></div>' +
+      (isLoan ? '<div class="row"><input id="nr" inputmode="decimal" placeholder="Interest % a month" aria-label="Interest percent a month" value="' + esc(dd.rate || "") + '">' +
+        '<input id="nmo" inputmode="numeric" maxlength="2" placeholder="No. of months" aria-label="Number of months" value="' + esc(dd.mon || "") + '"></div>' +
+        '<input id="nx" inputmode="decimal" placeholder="Exact monthly payment (optional)" aria-label="Exact monthly payment, optional" value="' + esc(dd.ex || "") + '">' +
+        '<p class="lbl" style="margin:0">First payment is in ' + mlabel(ui.month) + '. After that it shows up in each month by itself until the last payment. Interest is worked out on the amount borrowed, the same every month.</p>' : '') +
+      '<p class="err" role="alert">' + (ui.dueEdit || ui.loanEdit ? "" : esc(ui.err)) + '</p><button class="main" id="dadd">' + (isLoan ? "Add installment" : "Add payment") + '</button></div>' +
+      '<h2>Payments for ' + mname(ui.month) + '</h2>' +
+      (list.length ? '<ul>' + items + '</ul>' :
+        '<p class="empty">Nothing to pay yet for this month.</p>' + (prevKey ? '<button class="main" id="copyprev">Copy one-time payments from ' + mlabel(prevKey) + '</button>' : '')) +
+      (state.loans.length ? '<h2>Installments</h2><ul>' + loanRows + '</ul>' : '');
+
+    wireNav();
+    var nn = document.getElementById("nn"), na = document.getElementById("na"), ny = document.getElementById("ny");
+    function draft(){ ui.dd = { name: nn.value, amt: na.value, day: ny.value, rate: val("nr"), mon: val("nmo"), ex: val("nx") }; }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-qn]"), function(b){
+      b.onclick = function(){ nn.value = b.getAttribute("data-qn"); na.focus(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-kind]"), function(b){
+      b.onclick = function(){ draft(); ui.addKind = b.getAttribute("data-kind"); ui.err = ""; render(); };
+    });
+    function addItem(){
+      var name = nn.value.trim(), amt = parse(na.value), day = parseInt(ny.value, 10);
+      draft();
+      function fail(msg){ ui.err = msg; render(); }
+      if (!name) return fail("Type what you need to pay.");
+      if (amt === null) return fail("Enter an amount greater than 0.");
+      if (!(day >= 1 && day <= 31)) return fail("Enter a due day from 1 to 31.");
+      if (isLoan) {
+        var rt = val("nr").trim() === "" ? 0 : parseStart(val("nr")), mon = parseInt(val("nmo"), 10), exs = val("nx").trim(), ex = exs === "" ? null : parse(exs);
+        if (rt === null) return fail("Enter the interest as a number, like 3. Use 0 if there is none.");
+        if (!(mon >= 1 && mon <= 60)) return fail("Enter how many months, from 1 to 60.");
+        if (exs !== "" && ex === null) return fail("The exact monthly payment must be more than 0, or leave it empty.");
+        state.loans.push({ id: uid(), name: name, principal: amt, rate: rt, months: mon, startKey: ui.month, day: day, exact: ex, paid: {} });
+      } else {
+        if (!state.dues[ui.month]) state.dues[ui.month] = [];
+        state.dues[ui.month].push({ id: uid(), name: name, amount: amt, day: day, paid: null, pid: null, eid: null });
+      }
+      ui.dd = null; ui.err = ""; save(); render();
+    }
+    document.getElementById("dadd").onclick = addItem;
+    nn.onkeydown = na.onkeydown = ny.onkeydown = function(e){ if (e.key === "Enter") addItem(); };
+    var cp = document.getElementById("copyprev");
+    if (cp) cp.onclick = function(){
+      state.dues[ui.month] = state.dues[prevKey].map(function(d){ return { id: uid(), name: d.name, amount: d.amount, day: d.day, paid: null, pid: null, eid: null }; });
+      save(); render();
+    };
+
+    Array.prototype.forEach.call(document.querySelectorAll("[data-pay]"), function(b){
+      b.onclick = function(){ ui.payId = b.getAttribute("data-pay"); ui.dueEdit = null; ui.err = ""; render(); };
+    });
+    var pcf = document.getElementById("paycf");
+    if (pcf) {
+      pcf.onclick = function(){
+        var it = findItem(ui.payId); if (!it) return;
+        var info = { ts: Date.now(), pid: null, eid: null };
+        var pid = document.getElementById("payfrom").value;
+        var q = pid ? pocketById(pid) : null, m = q && q.months[ui.month];
+        if (m) {
+          var eid = uid();
+          m.entries.push({ id: eid, type: "out", amount: it.amount, note: it.name + (it.label ? " " + it.label : ""), cat: state.cats.indexOf("Bills") >= 0 ? "Bills" : "Other", ts: Date.now() });
+          info.pid = q.id; info.eid = eid;
+        }
+        if (it.kind === "due") { it.ref.paid = info.ts; it.ref.pid = info.pid; it.ref.eid = info.eid; }
+        else it.ref.paid[ui.month] = info;
+        ui.payId = null; save(); render();
+      };
+      document.getElementById("paycx").onclick = function(){ ui.payId = null; render(); };
+    }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-undo]"), function(b){
+      b.onclick = function(){
+        var it = findItem(b.getAttribute("data-undo")); if (!it || !it.paid) return;
+        var q = it.paid.pid ? pocketById(it.paid.pid) : null, m = q && q.months[ui.month];
+        if (m && it.paid.eid) m.entries = m.entries.filter(function(e){ return e.id !== it.paid.eid; });
+        if (it.kind === "due") { it.ref.paid = null; it.ref.pid = null; it.ref.eid = null; }
+        else delete it.ref.paid[ui.month];
+        save(); render();
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-dedit]"), function(b){
+      b.onclick = function(){ ui.dueEdit = b.getAttribute("data-dedit"); ui.loanEdit = null; ui.payId = null; ui.err = ""; render(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ddel]"), function(b){
+      b.onclick = function(){
+        var id = b.getAttribute("data-ddel");
+        state.dues[ui.month] = (state.dues[ui.month] || []).filter(function(d){ return d.id !== id; });
+        if (ui.payId === id) ui.payId = null;
+        if (ui.dueEdit === id) ui.dueEdit = null;
+        save(); render();
+      };
+    });
+    var ds = document.getElementById("dsave");
+    if (ds) {
+      ds.onclick = function(){
+        var it = findItem(ui.dueEdit); if (!it) return;
+        var name = val("dn").trim(), amt = parse(val("da")), day = parseInt(val("dy"), 10);
+        if (!name) { ui.err = "Type what you need to pay."; render(); return; }
+        if (amt === null) { ui.err = "Enter an amount greater than 0."; render(); return; }
+        if (!(day >= 1 && day <= 31)) { ui.err = "Enter a due day from 1 to 31."; render(); return; }
+        it.ref.name = name; it.ref.amount = amt; it.ref.day = day; ui.dueEdit = null; ui.err = ""; save(); render();
+      };
+      document.getElementById("dcancel").onclick = function(){ ui.dueEdit = null; ui.err = ""; render(); };
+    }
+
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ledit]"), function(b){
+      b.onclick = function(){ ui.loanEdit = b.getAttribute("data-ledit"); ui.dueEdit = null; ui.loanDel = null; ui.err = ""; render(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-ldel]"), function(b){
+      b.onclick = function(){
+        var id = b.getAttribute("data-ldel");
+        if (ui.loanDel !== id) { ui.loanDel = id; render(); return; }
+        state.loans = state.loans.filter(function(l){ return l.id !== id; });
+        ui.loanDel = null; ui.loanEdit = null; save(); render();
+      };
+    });
+    var ls = document.getElementById("lsave");
+    if (ls) {
+      ls.onclick = function(){
+        var l = state.loans.filter(function(x){ return x.id === ui.loanEdit; })[0]; if (!l) return;
+        var name = val("ln").trim(), pr = parse(val("lp")), rt = val("lr").trim() === "" ? 0 : parseStart(val("lr")), mon = parseInt(val("lm"), 10), day = parseInt(val("ly"), 10), exs = val("lx").trim(), ex = exs === "" ? null : parse(exs);
+        var msg = !name ? "Type a name." : pr === null ? "Enter the amount borrowed." : rt === null ? "Enter the interest as a number." :
+          !(mon >= 1 && mon <= 60) ? "Enter how many months, from 1 to 60." : !(day >= 1 && day <= 31) ? "Enter a due day from 1 to 31." :
+          (exs !== "" && ex === null) ? "The exact monthly payment must be more than 0, or leave it empty." : "";
+        if (msg) { ui.err = msg; render(); return; }
+        l.name = name; l.principal = pr; l.rate = rt; l.months = mon; l.day = day; l.exact = ex;
+        ui.loanEdit = null; ui.err = ""; save(); render();
+      };
+      document.getElementById("lcancel").onclick = function(){ ui.loanEdit = null; ui.err = ""; render(); };
+    }
+  }
+
+  function payItem(it, pid){
+    var info = { ts: Date.now(), pid: null, eid: null };
+    var q = pid ? pocketById(pid) : null, m = q && q.months[ui.month];
+    if (m) {
+      var eid = uid();
+      m.entries.push({ id: eid, type: "out", amount: it.amount, note: it.name + (it.label ? " " + it.label : ""), cat: state.cats.indexOf("Bills") >= 0 ? "Bills" : "Other", ts: Date.now() });
+      info.pid = q.id; info.eid = eid;
+    }
+    if (it.kind === "due") { it.ref.paid = info.ts; it.ref.pid = info.pid; it.ref.eid = info.eid; }
+    else it.ref.paid[ui.month] = info;
+  }
+  function unpayItem(it){
+    if (!it.paid) return;
+    var q = it.paid.pid ? pocketById(it.paid.pid) : null, m = q && q.months[ui.month];
+    if (m && it.paid.eid) m.entries = m.entries.filter(function(e){ return e.id !== it.paid.eid; });
+    if (it.kind === "due") { it.ref.paid = null; it.ref.pid = null; it.ref.eid = null; }
+    else delete it.ref.paid[ui.month];
+  }
 
   function catSelect(id, sel){
     var list = state.cats.slice();
@@ -264,6 +567,7 @@ label.lbl{display:block;margin-bottom:-4px}
 
   function render(){
     var app = document.getElementById("app");
+    if (ui.view === "dues" && !ui.mode) { duesView(); return; }
     var pk = cur();
     var mode = !pk ? "first" : ui.mode;
     if (!pk) ui.month = NOW;
@@ -273,10 +577,7 @@ label.lbl{display:block;margin-bottom:-4px}
     if (state.cats.indexOf(ui.cat) < 0) ui.cat = state.cats[0];
     var canPrev = ui.month > earliest(), canNext = ui.month < shift(NOW, 1);
 
-    var head =
-      '<div class="mnav"><button class="mb" id="pm" aria-label="Previous month"' + (canPrev ? "" : " disabled") + '>\u2039</button>' +
-      '<div class="mt">' + mlabel(ui.month) + (ui.month === NOW ? "" : '<button class="link" id="tonow">Back to this month</button>') + '</div>' +
-      '<button class="mb" id="nm" aria-label="Next month"' + (canNext ? "" : " disabled") + '>\u203A</button></div>' +
+    var head = segHTML() + alertHTML() + monthNav() +
       '<div class="tabs" role="tablist" aria-label="Pockets">' + state.pockets.map(function(q){
         var qm = q.months[ui.month];
         return '<button class="tab" role="tab" aria-selected="' + (q.id === pk.id) + '" data-pk="' + q.id + '"><span class="tn">' + esc(q.name) + '</span><span class="tv">' + (qm ? peso(totals(qm).left) : "Not set") + '</span></button>';
@@ -300,7 +601,22 @@ label.lbl{display:block;margin-bottom:-4px}
     } else {
       var t = totals(mo);
       var pct = t.pool > 0 ? Math.max(0, Math.min(100, (t.left / t.pool) * 100)) : 0;
-      var list = mo.entries.slice().reverse().map(itemHTML).join("");
+      var all = mo.entries.slice().reverse(), shown = ui.showAll ? all : all.slice(0, 3);
+      var list = shown.map(itemHTML).join("");
+      var histBtn = all.length > 3 ? '<button class="link" id="allhist">' + (ui.showAll ? "Show less" : "See all history (" + all.length + ")") + '</button>' : "";
+      var pitems = monthItems(ui.month), pleft = 0;
+      pitems.forEach(function(it){ if (!it.paid) pleft += it.amount; });
+      pleft = Math.round(pleft * 100) / 100;
+      var prow = pitems.map(function(it){
+        var st = statusOf(ui.month, it);
+        var wh = dueDate(ui.month, it.day).toLocaleDateString("en-PH", { month: "short", day: "numeric" });
+        return '<li class="due"><div class="top"><div class="t"><div class="n">' + esc(it.name) + (it.label ? '<span class="tag">' + it.label + '</span>' : '') + '</div>' +
+          '<div class="d">' + wh + ', <span class="st ' + st.c + '">' + st.t + '</span></div></div><div class="a">' + peso(it.amount) + '</div>' +
+          (it.paid ? '<button class="link" data-wundo="' + it.id + '">Undo</button>' : '<button class="pay" data-wpay="' + it.id + '">Pay</button>') + '</div></li>';
+      }).join("");
+      var payHTML = '<h2>To pay in ' + mname(ui.month) + (pitems.length ? '<span class="h2s">' + peso(pleft) + ' left</span>' : '') + '</h2>' +
+        (pitems.length ? '<p class="lbl" style="margin:0 0 8px">Tap Pay to take it from <b>' + esc(pk.name) + '</b>.</p><ul>' + prow + '</ul>' : '<p class="empty">Nothing to pay this month.</p>') +
+        '<button class="link" id="mgpay">' + (pitems.length ? "Add or manage payments" : "Add a payment") + '</button>';
       app.innerHTML = head +
         '<div class="card note" aria-live="polite"><div class="lbl">' + esc(pk.name) + ' remaining</div>' +
         '<div class="big' + (t.left < 0 ? ' neg' : '') + '">' + peso(t.left) + '</div>' +
@@ -312,19 +628,16 @@ label.lbl{display:block;margin-bottom:-4px}
         chips(ui.cat) +
         '<p class="err" id="err" role="alert">' + (ui.editId ? "" : esc(ui.err)) + '</p>' +
         '<div class="row"><button id="out">\u2212 Expense</button><button class="in" id="in">+ Income</button></div></div>' +
-        summary(mo, t) + monthList(pk) +
+        payHTML + summary(mo, t) + monthList(pk) +
         '<h2>History</h2>' +
-        (list ? '<ul>' + list + '</ul>' : '<p class="empty">No entries yet. Add your first expense above.</p>') +
+        (list ? '<ul>' + list + '</ul>' + histBtn : '<p class="empty">No entries yet. Add your first expense above.</p>') +
         '<div class="foot"><button class="link" id="editpk">Edit pocket</button>' + delBtn + '</div>';
     }
 
-    document.getElementById("pm").onclick = function(){ goMonth(shift(ui.month, -1)); };
-    document.getElementById("nm").onclick = function(){ goMonth(shift(ui.month, 1)); };
-    var tn = document.getElementById("tonow");
-    if (tn) tn.onclick = function(){ goMonth(NOW); };
+    wireNav();
     Array.prototype.forEach.call(document.querySelectorAll("[data-m]"), function(b){ b.onclick = function(){ goMonth(b.getAttribute("data-m")); }; });
     Array.prototype.forEach.call(document.querySelectorAll("[data-pk]"), function(b){
-      b.onclick = function(){ state.active = b.getAttribute("data-pk"); ui.editId = null; ui.err = ""; ui.f = null; ui.confirmDel = false; ui.dAmt = ""; ui.dNote = ""; save(); render(); };
+      b.onclick = function(){ state.active = b.getAttribute("data-pk"); ui.editId = null; ui.err = ""; ui.f = null; ui.confirmDel = false; ui.dAmt = ""; ui.dNote = ""; ui.showAll = false; save(); render(); };
     });
     document.getElementById("newpk").onclick = function(){ ui.mode = "new"; ui.f = null; ui.err = ""; render(); };
     document.getElementById("delpk").onclick = function(){
@@ -366,6 +679,16 @@ label.lbl{display:block;margin-bottom:-4px}
         if (ui.cat === name) ui.cat = state.cats[0];
         save(); render();
       };
+    });
+
+    var ah = document.getElementById("allhist");
+    if (ah) ah.onclick = function(){ ui.showAll = !ui.showAll; render(); };
+    document.getElementById("mgpay").onclick = function(){ ui.view = "dues"; ui.err = ""; render(); };
+    Array.prototype.forEach.call(document.querySelectorAll("[data-wpay]"), function(b){
+      b.onclick = function(){ var it = findItem(b.getAttribute("data-wpay")); if (!it) return; payItem(it, pk.id); save(); render(); };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-wundo]"), function(b){
+      b.onclick = function(){ var it = findItem(b.getAttribute("data-wundo")); if (!it) return; unpayItem(it); save(); render(); };
     });
 
     function add(type){
