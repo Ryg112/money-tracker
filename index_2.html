@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wallet: Money Tracker</title>
+<meta name="claude:search" content="A simple personal money tracker. Enter how much money you have, log expenses by category and extra income, and watch the remaining balance update. Shows a spending summary by category, and an editable history. Works like a budget or wallet tracker in Philippine pesos.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#E9EEF3;--surface:#fff;--ink:#10242E;--muted:#586973;--line:#D3DCE3;--out:#B3261E;--on-out:#fff;--in:#1B7F5C;--on-in:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1820;--surface:#12252F;--ink:#E6EEF2;--muted:#8FA3AF;--line:#223844;--out:#FF8A80;--on-out:#2B0A08;--in:#6FD6A6;--on-in:#07271B}}
+:root[data-theme="dark"]{--bg:#0B1820;--surface:#12252F;--ink:#E6EEF2;--muted:#8FA3AF;--line:#223844;--out:#FF8A80;--on-out:#2B0A08;--in:#6FD6A6;--on-in:#07271B}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:440px;margin:0 auto;padding:22px 16px 56px}
+h1{font:700 22px/1 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;margin:0 0 18px;letter-spacing:-.01em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px 20px}
+.note{position:relative;overflow:hidden;border:0;border-radius:18px;padding:30px 28px 26px;color:#F4F8F7;background-color:#0E5A6B;
+background-image:repeating-radial-gradient(circle at 100% 0,rgba(255,255,255,.08) 0 1px,transparent 1px 9px)}
+.note::after{content:"";position:absolute;inset:8px;border:1.5px solid rgba(255,255,255,.32);border-radius:11px;pointer-events:none}
+.lbl{color:var(--muted);font-size:14px}
+.note .lbl{color:rgba(244,248,247,.82)}
+.big{font:700 clamp(42px,14vw,62px)/1.05 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;letter-spacing:-.02em;margin:6px 0 18px;word-break:break-all}
+.note .big.neg,.note .warn{color:#FFC2B8}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.note .bar{background:rgba(255,255,255,.22)}
+.fill{height:100%;background:var(--ink);border-radius:99px;transition:width .35s ease}
+.note .fill{background:#F4EBD0}
+.sub{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:14px;color:var(--muted)}
+.note .sub{color:rgba(244,248,247,.88)}
+.warn{font-weight:500;margin:10px 0 0;font-size:14px}
+.form{margin-top:16px;display:grid;gap:10px}
+.entry{margin-top:14px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:13px 14px}
+input.amt{font-size:24px;font-weight:700}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:15px;cursor:pointer;color:var(--on-out);background:var(--out)}
+button.in{background:var(--in);color:var(--on-in)}
+button.main{background:var(--ink);color:var(--bg)}
+button.link{background:none;color:var(--muted);font-weight:500;padding:6px 0;text-decoration:underline;font-size:14px;border-radius:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:none;color:var(--ink);border:1.5px solid var(--line);border-radius:99px;padding:7px 14px;font-weight:500;font-size:14px}
+.chip[aria-checked="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.err{color:var(--out);font-size:14px;min-height:20px;margin:0}
+h2{font:700 17px/1.2 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;margin:30px 0 10px}
+ul{list-style:none;margin:0;padding:0 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+li{display:flex;align-items:center;gap:8px;padding:13px 0;border-bottom:1px solid var(--line)}
+li:last-child{border-bottom:0}
+li .t{flex:1;min-width:0}
+li .n{overflow-wrap:anywhere;font-weight:500}
+li .d{font-size:13px;color:var(--muted)}
+li .tag{margin-left:8px;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:12px}
+li .a{font-weight:700;white-space:nowrap}
+li .a.o{color:var(--out)}li .a.i{color:var(--in)}
+li button{background:none;color:var(--muted);padding:4px 8px;font-size:20px;line-height:1;border-radius:8px}
+li.edit .t{display:grid;gap:8px}
+.sum{display:grid;gap:14px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.sum .h{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5px}
+.sum .bar{height:8px}
+.sum .fill{background:var(--out)}
+.empty{color:var(--muted);padding:14px 0}
+.foot{display:flex;justify-content:space-between;gap:8px 16px;margin-top:26px;flex-wrap:wrap}
+.setup p{margin:0 0 14px}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Wallet</h1>
+  <div id="app"></div>
+</main>
+<script>
+(function(){
+  var KEY = "pitaka:v1";
+  var CATS = ["Food", "Transport", "Load", "Bills", "Other"];
+  var state = { start: null, entries: [] };
+  var ui = { editStart: false, confirmReset: false, editId: null, cat: "Food", err: "", msg: "" };
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (raw) { var p = JSON.parse(raw); if (p && Array.isArray(p.entries)) state = p; }
+  } catch (e) {}
+
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function peso(n){
+    var s = Math.abs(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? "\u2212" : "") + "\u20B1" + s;
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function parse(v){ var n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; }
+  function when(ts){ return new Date(ts).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
+  function catOf(e){ return CATS.indexOf(e.cat) >= 0 ? e.cat : "Other"; }
+  function catSelect(id, sel){
+    return '<select id="' + id + '" aria-label="Category">' + CATS.map(function(c){
+      return '<option' + (c === sel ? ' selected' : '') + '>' + c + '</option>';
+    }).join("") + '</select>';
+  }
+
+  function chips(sel){
+    return '<div class="chips" role="radiogroup" aria-label="Category">' + CATS.map(function(c){
+      return '<button type="button" class="chip" role="radio" aria-checked="' + (c === sel) + '" data-cat="' + c + '">' + c + '</button>';
+    }).join("") + '</div>';
+  }
+
+  function totals(){
+    var spent = 0, added = 0;
+    state.entries.forEach(function(e){ if (e.type === "out") spent += e.amount; else added += e.amount; });
+    var pool = state.start + added;
+    return { spent: spent, added: added, pool: pool, left: Math.round((pool - spent) * 100) / 100 };
+  }
+
+  function summary(t){
+    var by = {};
+    state.entries.forEach(function(e){ if (e.type === "out") by[catOf(e)] = (by[catOf(e)] || 0) + e.amount; });
+    var keys = Object.keys(by).sort(function(a, b){ return by[b] - by[a]; });
+    if (!keys.length) return "";
+    return '<h2>Where your money went</h2><div class="sum">' + keys.map(function(k){
+      var pc = t.spent > 0 ? (by[k] / t.spent) * 100 : 0;
+      return '<div><div class="h"><span>' + k + '</span><span>' + peso(by[k]) + ' (' + Math.round(pc) + '%)</span></div>' +
+        '<div class="bar"><div class="fill" style="width:' + pc + '%"></div></div></div>';
+    }).join("") + '</div>';
+  }
+
+  function itemHTML(e){
+    if (ui.editId === e.id) {
+      return '<li class="edit"><div class="t"><input id="ea" class="amt" inputmode="decimal" value="' + e.amount + '" aria-label="Amount">' +
+        '<input id="en" maxlength="60" value="' + esc(e.note || "") + '" aria-label="Note" placeholder="Note (optional)">' +
+        (e.type === "out" ? catSelect("ec", catOf(e)) : "") +
+        '<p class="err" role="alert">' + esc(ui.err) + '</p>' +
+        '<div class="row"><button class="main" id="esave">Save</button><button class="link" id="ecancel">Cancel</button></div></div></li>';
+    }
+    return '<li><div class="t"><div class="n">' + (e.note ? esc(e.note) : (e.type === "out" ? "Expense" : "Income")) + '</div>' +
+      '<div class="d">' + when(e.ts) + (e.type === "out" ? '<span class="tag">' + catOf(e) + '</span>' : '') + '</div></div>' +
+      '<div class="a ' + (e.type === "out" ? "o" : "i") + '">' + (e.type === "out" ? "\u2212" : "+") + peso(e.amount) + '</div>' +
+      '<button data-edit="' + e.id + '" aria-label="Edit entry">\u270E</button>' +
+      '<button data-id="' + e.id + '" aria-label="Delete entry">\u00D7</button></li>';
+  }
+
+  function render(){
+    var app = document.getElementById("app");
+    if (state.start === null || ui.editStart) {
+      app.innerHTML =
+        '<div class="card setup"><p><b>How much money do you have right now?</b><br><span class="lbl">This is your starting amount. You can change it later.</span></p>' +
+        '<div class="form"><input class="amt" id="start" inputmode="decimal" placeholder="0.00" aria-label="Starting amount" value="' + (state.start === null ? "" : state.start) + '">' +
+        '<p class="err" id="err" role="alert">' + esc(ui.err) + '</p>' +
+        '<button class="main" id="go">Save</button>' +
+        (ui.editStart ? '<button class="link" id="cancel">Cancel</button>' : '') + '</div>' +
+        '</div>';
+      var inp = document.getElementById("start");
+      inp.focus();
+      function go(){
+        var n = parse(inp.value);
+        if (n === null) { ui.err = "Enter an amount greater than 0."; render(); return; }
+        state.start = n; ui.editStart = false; ui.err = ""; save(); render();
+      }
+      document.getElementById("go").onclick = go;
+      inp.onkeydown = function(e){ if (e.key === "Enter") go(); };
+      var c = document.getElementById("cancel");
+      if (c) c.onclick = function(){ ui.editStart = false; ui.err = ""; render(); };
+      return;
+    }
+
+    var t = totals();
+    var pct = t.pool > 0 ? Math.max(0, Math.min(100, (t.left / t.pool) * 100)) : 0;
+    var list = state.entries.slice().reverse().map(itemHTML).join("");
+
+    app.innerHTML =
+      '<div class="card note" aria-live="polite"><div class="lbl">Remaining</div>' +
+      '<div class="big' + (t.left < 0 ? ' neg' : '') + '">' + peso(t.left) + '</div>' +
+      '<div class="bar" role="img" aria-label="' + Math.round(pct) + '% remaining"><div class="fill" style="width:' + pct + '%"></div></div>' +
+      '<div class="sub"><span>Spent: ' + peso(t.spent) + '</span><span>Total: ' + peso(t.pool) + '</span></div>' +
+      (t.left < 0 ? '<p class="warn">You\u2019ve gone over your money.</p>' : '') + '</div>' +
+      '<div class="form entry"><input class="amt" id="amt" inputmode="decimal" placeholder="Amount (e.g. 200)" aria-label="Amount">' +
+      '<input id="note" placeholder="What for? (optional)" aria-label="Note" maxlength="60">' +
+      chips(ui.cat) +
+      '<p class="err" id="err" role="alert">' + (ui.editId ? "" : esc(ui.err)) + '</p>' +
+      '<div class="row"><button id="out">\u2212 Expense</button><button class="in" id="in">+ Income</button></div></div>' +
+      summary(t) +
+      '<h2>History</h2>' +
+      (list ? '<ul>' + list + '</ul>' : '<p class="empty">No entries yet. Add your first expense above.</p>') +
+      '<div class="foot">' +
+      '<button class="link" id="edit">Change starting amount</button>' +
+      '<button class="link" id="reset">' + (ui.confirmReset ? "Tap again to delete everything" : "Delete everything") + '</button></div>';
+
+    var amt = document.getElementById("amt"), note = document.getElementById("note");
+    Array.prototype.forEach.call(document.querySelectorAll(".chip"), function(b){
+      b.onclick = function(){
+        ui.cat = b.getAttribute("data-cat");
+        Array.prototype.forEach.call(document.querySelectorAll(".chip"), function(x){ x.setAttribute("aria-checked", x === b ? "true" : "false"); });
+      };
+    });
+    function add(type){
+      var n = parse(amt.value);
+      if (n === null) { ui.err = "Enter an amount greater than 0."; render(); document.getElementById("amt").focus(); return; }
+      state.entries.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), type: type, amount: n,
+        note: note.value.trim(), cat: type === "out" ? ui.cat : "", ts: Date.now() });
+      ui.err = ""; ui.msg = ""; ui.confirmReset = false; save(); render(); document.getElementById("amt").focus();
+    }
+    document.getElementById("out").onclick = function(){ add("out"); };
+    document.getElementById("in").onclick = function(){ add("in"); };
+    amt.onkeydown = note.onkeydown = function(e){ if (e.key === "Enter") add("out"); };
+    document.getElementById("edit").onclick = function(){ ui.editStart = true; render(); };
+    document.getElementById("reset").onclick = function(){
+      if (!ui.confirmReset) { ui.confirmReset = true; render(); return; }
+      state = { start: null, entries: [] }; ui.confirmReset = false; ui.msg = ""; save(); render();
+    };
+    Array.prototype.forEach.call(document.querySelectorAll("li button[data-id]"), function(b){
+      b.onclick = function(){
+        var id = b.getAttribute("data-id");
+        state.entries = state.entries.filter(function(e){ return e.id !== id; });
+        if (ui.editId === id) ui.editId = null;
+        save(); render();
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("li button[data-edit]"), function(b){
+      b.onclick = function(){ ui.editId = b.getAttribute("data-edit"); ui.err = ""; render(); var ea = document.getElementById("ea"); if (ea) ea.focus(); };
+    });
+    var es = document.getElementById("esave");
+    if (es) {
+      es.onclick = function(){
+        var n = parse(document.getElementById("ea").value);
+        if (n === null) { ui.err = "Enter an amount greater than 0."; render(); return; }
+        var id = ui.editId;
+        state.entries.forEach(function(e){
+          if (e.id === id) {
+            e.amount = n; e.note = document.getElementById("en").value.trim();
+            var ec = document.getElementById("ec"); if (ec) e.cat = ec.value;
+          }
+        });
+        ui.editId = null; ui.err = ""; save(); render();
+      };
+      document.getElementById("ecancel").onclick = function(){ ui.editId = null; ui.err = ""; render(); };
+    }
+  }
+  render();
+})();
+</script>
+</body>
+</html>
