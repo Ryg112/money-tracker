@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wallet: Money Tracker</title>
+<meta name="claude:search" content="A simple personal money tracker. Keep separate pockets of money, like a budget and an allowance, each with its own balance and its own amount for every month, with past months saved. Log expenses by category and extra income, and watch each remaining balance update. Shows a spending summary by category, and an editable history. Works like a budget or wallet tracker in Philippine pesos.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=DM+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#E9EEF3;--surface:#fff;--ink:#10242E;--muted:#586973;--line:#D3DCE3;--out:#B3261E;--on-out:#fff;--in:#1B7F5C;--on-in:#fff;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1820;--surface:#12252F;--ink:#E6EEF2;--muted:#8FA3AF;--line:#223844;--out:#FF8A80;--on-out:#2B0A08;--in:#6FD6A6;--on-in:#07271B}}
+:root[data-theme="dark"]{--bg:#0B1820;--surface:#12252F;--ink:#E6EEF2;--muted:#8FA3AF;--line:#223844;--out:#FF8A80;--on-out:#2B0A08;--in:#6FD6A6;--on-in:#07271B}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:440px;margin:0 auto;padding:22px 16px 56px}
+h1{font:700 22px/1 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;margin:0 0 18px;letter-spacing:-.01em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px 20px}
+.note{position:relative;overflow:hidden;border:0;border-radius:18px;padding:30px 28px 26px;color:#F4F8F7;background-color:#0E5A6B;
+background-image:repeating-radial-gradient(circle at 100% 0,rgba(255,255,255,.08) 0 1px,transparent 1px 9px)}
+.note::after{content:"";position:absolute;inset:8px;border:1.5px solid rgba(255,255,255,.32);border-radius:11px;pointer-events:none}
+.lbl{color:var(--muted);font-size:14px}
+.note .lbl{color:rgba(244,248,247,.82)}
+.big{font:700 clamp(42px,14vw,62px)/1.05 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;letter-spacing:-.02em;margin:6px 0 18px;word-break:break-all}
+.note .big.neg,.note .warn{color:#FFC2B8}
+.bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.note .bar{background:rgba(255,255,255,.22)}
+.fill{height:100%;background:var(--ink);border-radius:99px;transition:width .35s ease}
+.note .fill{background:#F4EBD0}
+.sub{display:flex;justify-content:space-between;gap:12px;margin-top:12px;font-size:14px;color:var(--muted)}
+.note .sub{color:rgba(244,248,247,.88)}
+.warn{font-weight:500;margin:10px 0 0;font-size:14px}
+.form{margin-top:16px;display:grid;gap:10px}
+.entry{margin-top:14px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:13px 14px}
+input.amt{font-size:24px;font-weight:700}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;font-weight:700;border:0;border-radius:14px;padding:15px;cursor:pointer;color:var(--on-out);background:var(--out)}
+button.in{background:var(--in);color:var(--on-in)}
+button.main{background:var(--ink);color:var(--bg)}
+button.link{background:none;color:var(--muted);font-weight:500;padding:6px 0;text-decoration:underline;font-size:14px;border-radius:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:none;color:var(--ink);border:1.5px solid var(--line);border-radius:99px;padding:7px 14px;font-weight:500;font-size:14px}
+.chip[aria-checked="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.err{color:var(--out);font-size:14px;min-height:20px;margin:0}
+.cw{display:inline-flex;align-items:center;gap:2px}
+.cx{background:none;color:var(--muted);padding:2px 6px;font-size:18px;line-height:1;border-radius:8px}
+.chip.add{border-style:dashed;color:var(--muted)}
+.addrow{grid-template-columns:1fr auto}
+.addrow button{padding:12px 20px}
+h2{font:700 17px/1.2 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;margin:30px 0 10px}
+ul{list-style:none;margin:0;padding:0 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+li{display:flex;align-items:center;gap:8px;padding:13px 0;border-bottom:1px solid var(--line)}
+li:last-child{border-bottom:0}
+li .t{flex:1;min-width:0}
+li .n{overflow-wrap:anywhere;font-weight:500}
+li .d{font-size:13px;color:var(--muted)}
+li .tag{margin-left:8px;padding:1px 8px;border:1px solid var(--line);border-radius:99px;font-size:12px}
+li .a{font-weight:700;white-space:nowrap}
+li .a.o{color:var(--out)}li .a.i{color:var(--in)}
+li button{background:none;color:var(--muted);padding:4px 8px;font-size:20px;line-height:1;border-radius:8px}
+li.edit .t{display:grid;gap:8px}
+.sum{display:grid;gap:14px;padding:16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.sum .h{display:flex;justify-content:space-between;font-size:14px;margin-bottom:5px}
+.sum .bar{height:8px}
+.sum .fill{background:var(--out)}
+.empty{color:var(--muted);padding:14px 0}
+.foot{display:flex;justify-content:space-between;gap:8px 16px;margin-top:26px;flex-wrap:wrap}
+.tabs{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 14px;padding:0 16px 4px}
+.tab{flex:0 0 auto;display:grid;gap:2px;text-align:left;min-width:108px;background:var(--surface);color:var(--ink);border:1.5px solid var(--line);border-radius:14px;padding:10px 14px;font-weight:500}
+.tab .tn{font-size:13px;color:var(--muted);font-weight:500}
+.tab .tv{font-size:16px;font-weight:700}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tab[aria-selected="true"] .tn{color:inherit;opacity:.8}
+.tab.new{align-content:center;border-style:dashed;color:var(--muted);min-width:auto;font-size:14px}
+.mnav{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:8px;margin-bottom:12px}
+.mb{background:var(--surface);color:var(--ink);border:1.5px solid var(--line);padding:4px;font-size:24px;line-height:1.2;border-radius:12px}
+.mb:disabled{opacity:.35;cursor:default}
+.mt{text-align:center;font:700 17px/1.2 "Bricolage Grotesque","DM Sans",system-ui,sans-serif}
+.mt .link{display:block;margin:2px auto 0;font-family:"DM Sans",system-ui,sans-serif}
+.msum{padding:0 16px;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.mrow{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;background:none;color:var(--ink);border-radius:0;border-bottom:1px solid var(--line);padding:13px 0;font-weight:500;text-align:left}
+.mrow:last-child{border-bottom:0}
+.mrow[aria-current="true"]{font-weight:700}
+.mrow .mv{font-size:13px;color:var(--muted);font-weight:400;text-align:right}
+label.lbl{display:block;margin-bottom:-4px}
+.setup p{margin:0 0 14px}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Wallet</h1>
+  <div id="app"></div>
+</main>
+<script>
+(function(){
+  var KEY = "pitaka:v1";
+  var DEFAULT_CATS = ["Food", "Transport", "Load", "Bills", "Other"];
+  function mkey(d){ var m = d.getMonth() + 1; return d.getFullYear() + "-" + (m < 10 ? "0" : "") + m; }
+  function shift(key, n){ var p = key.split("-"); return mkey(new Date(+p[0], +p[1] - 1 + n, 1)); }
+  function mlabel(key){ var p = key.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-PH", { month: "long", year: "numeric" }); }
+  function mname(key){ var p = key.split("-"); return new Date(+p[0], +p[1] - 1, 1).toLocaleString("en-PH", { month: "long" }); }
+  var NOW = mkey(new Date());
+  var state = { pockets: [], cats: DEFAULT_CATS.slice(), active: null };
+  var ui = { month: NOW, mode: null, f: null, confirmDel: false, editId: null, cat: "Food", err: "", manage: false, addingCat: false, catErr: "", dAmt: "", dNote: "" };
+  function uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (raw) {
+      var p = JSON.parse(raw);
+      if (p && Array.isArray(p.pockets)) { state = p; }
+      else if (p && Array.isArray(p.entries)) {
+        state = { pockets: [], cats: Array.isArray(p.cats) && p.cats.length ? p.cats : DEFAULT_CATS.slice(), active: null };
+        if (typeof p.start === "number") { var o = { id: uid(), name: "Budget", months: {} }; o.months[NOW] = { start: p.start, entries: p.entries }; state.pockets.push(o); }
+      }
+    }
+  } catch (e) {}
+  if (!Array.isArray(state.cats) || !state.cats.length) state.cats = DEFAULT_CATS.slice();
+  if (!Array.isArray(state.pockets)) state.pockets = [];
+  state.pockets = state.pockets.map(function(q){
+    if (q && !q.months && typeof q.start === "number" && Array.isArray(q.entries)) {
+      q.months = {}; q.months[NOW] = { start: q.start, entries: q.entries }; delete q.start; delete q.entries;
+    }
+    return q;
+  }).filter(function(q){
+    return q && typeof q.id === "string" && typeof q.name === "string" && q.months && typeof q.months === "object";
+  });
+  state.pockets.forEach(function(q){
+    Object.keys(q.months).forEach(function(k){
+      var m = q.months[k];
+      if (!m || typeof m.start !== "number" || !Array.isArray(m.entries)) delete q.months[k];
+    });
+  });
+
+  function save(){ try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function peso(n){
+    var s = Math.abs(n).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? "\u2212" : "") + "\u20B1" + s;
+  }
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+  function parse(v){ var n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; }
+  function parseStart(v){ var n = parseFloat(String(v).replace(/,/g, "")); return isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null; }
+  function when(ts){ return new Date(ts).toLocaleString("en-PH", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
+  function catOf(e){ return e.cat ? e.cat : "Other"; }
+  function cur(){
+    for (var i = 0; i < state.pockets.length; i++) if (state.pockets[i].id === state.active) return state.pockets[i];
+    return state.pockets[0] || null;
+  }
+  function totals(m){
+    var spent = 0, added = 0;
+    m.entries.forEach(function(e){ if (e.type === "out") spent += e.amount; else added += e.amount; });
+    var pool = m.start + added;
+    return { spent: spent, added: added, pool: pool, left: Math.round((pool - spent) * 100) / 100 };
+  }
+  function earliest(){
+    var min = NOW;
+    state.pockets.forEach(function(q){ Object.keys(q.months).forEach(function(k){ if (k < min) min = k; }); });
+    return min;
+  }
+  function lastStart(pk, key){
+    var best = null;
+    Object.keys(pk.months).forEach(function(k){ if (k < key && (best === null || k > best)) best = k; });
+    return best === null ? "" : String(pk.months[best].start);
+  }
+  function goMonth(k){ ui.month = k; ui.editId = null; ui.err = ""; ui.confirmDel = false; ui.dAmt = ""; ui.dNote = ""; render(); }
+
+  function catSelect(id, sel){
+    var list = state.cats.slice();
+    if (list.indexOf(sel) < 0) list.push(sel);
+    return '<select id="' + id + '" aria-label="Category">' + list.map(function(c){
+      return '<option' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>';
+    }).join("") + '</select>';
+  }
+  function chips(sel){
+    var h = '<div class="chips" role="radiogroup" aria-label="Category">' + state.cats.map(function(c){
+      return '<span class="cw"><button type="button" class="chip" role="radio" aria-checked="' + (c === sel) + '" data-cat="' + esc(c) + '">' + esc(c) + '</button>' +
+        (ui.manage && c !== "Other" ? '<button type="button" class="cx" data-del="' + esc(c) + '" aria-label="Remove ' + esc(c) + '">\u00D7</button>' : '') + '</span>';
+    }).join("") + '<button type="button" class="chip add" id="addcat">+ New</button></div>';
+    if (ui.addingCat) h += '<div class="row addrow"><input id="newcat" maxlength="20" placeholder="Category name" aria-label="New category name"><button type="button" class="main" id="savecat">Add</button></div>';
+    if (ui.catErr) h += '<p class="err" role="alert">' + esc(ui.catErr) + '</p>';
+    h += '<button type="button" class="link" id="mgcat">' + (ui.manage ? "Done" : "Edit categories") + '</button>';
+    return h;
+  }
+
+  function summary(m, t){
+    var by = {};
+    m.entries.forEach(function(e){ if (e.type === "out") by[catOf(e)] = (by[catOf(e)] || 0) + e.amount; });
+    var keys = Object.keys(by).sort(function(a, b){ return by[b] - by[a]; });
+    if (!keys.length) return "";
+    return '<h2>Where your money went</h2><div class="sum">' + keys.map(function(k){
+      var pc = t.spent > 0 ? (by[k] / t.spent) * 100 : 0;
+      return '<div><div class="h"><span>' + esc(k) + '</span><span>' + peso(by[k]) + ' (' + Math.round(pc) + '%)</span></div>' +
+        '<div class="bar"><div class="fill" style="width:' + pc + '%"></div></div></div>';
+    }).join("") + '</div>';
+  }
+  function monthList(pk){
+    var keys = Object.keys(pk.months).sort().reverse();
+    if (keys.length < 2) return "";
+    return '<h2>' + esc(pk.name) + ' by month</h2><div class="msum">' + keys.map(function(k){
+      var t = totals(pk.months[k]);
+      return '<button class="mrow" data-m="' + k + '"' + (k === ui.month ? ' aria-current="true"' : '') + '><span>' + mlabel(k) + '</span><span class="mv">Spent ' + peso(t.spent) + ', left ' + peso(t.left) + '</span></button>';
+    }).join("") + '</div>';
+  }
+
+  function itemHTML(e){
+    if (ui.editId === e.id) {
+      return '<li class="edit"><div class="t"><input id="ea" class="amt" inputmode="decimal" value="' + e.amount + '" aria-label="Amount">' +
+        '<input id="en" maxlength="60" value="' + esc(e.note || "") + '" aria-label="Note" placeholder="Note (optional)">' +
+        (e.type === "out" ? catSelect("ec", catOf(e)) : "") +
+        '<p class="err" role="alert">' + esc(ui.err) + '</p>' +
+        '<div class="row"><button class="main" id="esave">Save</button><button class="link" id="ecancel">Cancel</button></div></div></li>';
+    }
+    return '<li><div class="t"><div class="n">' + (e.note ? esc(e.note) : (e.type === "out" ? "Expense" : "Income")) + '</div>' +
+      '<div class="d">' + when(e.ts) + (e.type === "out" ? '<span class="tag">' + esc(catOf(e)) + '</span>' : '') + '</div></div>' +
+      '<div class="a ' + (e.type === "out" ? "o" : "i") + '">' + (e.type === "out" ? "\u2212" : "+") + peso(e.amount) + '</div>' +
+      '<button data-edit="' + e.id + '" aria-label="Edit entry">\u270E</button>' +
+      '<button data-id="' + e.id + '" aria-label="Delete entry">\u00D7</button></li>';
+  }
+
+  function formScreen(pk, mode){
+    var app = document.getElementById("app");
+    var cm = pk && pk.months[ui.month];
+    var f = ui.f || { name: mode === "edit" ? pk.name : "", start: mode === "edit" && cm ? String(cm.start) : "" };
+    var T = {
+      first: ["Set up your first pocket", "A pocket is a separate pile of money, like a Budget or an Allowance. Each pocket has its own balance. You can add more later."],
+      "new": ["New pocket", "It gets its own balance, separate from your other pockets."],
+      edit: ["Edit pocket", "Change the name or this month\u2019s amount."]
+    }[mode];
+    app.innerHTML = '<div class="card setup"><p><b>' + T[0] + '</b><br><span class="lbl">' + T[1] + '</span></p><div class="form">' +
+      '<label class="lbl" for="pn">Name</label><input id="pn" maxlength="20" placeholder="e.g. Budget" value="' + esc(f.name) + '">' +
+      '<label class="lbl" for="ps">Amount for ' + mlabel(ui.month) + '</label><input class="amt" id="ps" inputmode="decimal" placeholder="0.00" value="' + esc(f.start) + '">' +
+      '<p class="err" id="err" role="alert">' + esc(ui.err) + '</p>' +
+      '<button class="main" id="go">' + (mode === "edit" ? "Save" : "Create pocket") + '</button>' +
+      (mode === "first" ? "" : '<button class="link" id="cancel">Cancel</button>') + '</div></div>';
+    var pn = document.getElementById("pn"), ps = document.getElementById("ps");
+    pn.focus();
+    function fail(msg){ ui.f = { name: pn.value, start: ps.value }; ui.err = msg; render(); }
+    function go(){
+      var name = pn.value.trim(), n = parseStart(ps.value);
+      if (!name) return fail("Give the pocket a name.");
+      if (n === null) return fail("Enter an amount of 0 or more.");
+      var dup = state.pockets.some(function(q){ return q.name.toLowerCase() === name.toLowerCase() && !(mode === "edit" && q.id === pk.id); });
+      if (dup) return fail("You already have a pocket with that name.");
+      if (mode === "edit") {
+        pk.name = name;
+        if (pk.months[ui.month]) pk.months[ui.month].start = n; else pk.months[ui.month] = { start: n, entries: [] };
+      } else {
+        var np = { id: uid(), name: name, months: {} };
+        np.months[ui.month] = { start: n, entries: [] };
+        state.pockets.push(np); state.active = np.id;
+      }
+      ui.mode = null; ui.f = null; ui.err = ""; ui.confirmDel = false; save(); render();
+    }
+    document.getElementById("go").onclick = go;
+    pn.onkeydown = ps.onkeydown = function(e){ if (e.key === "Enter") go(); };
+    var c = document.getElementById("cancel");
+    if (c) c.onclick = function(){ ui.mode = null; ui.f = null; ui.err = ""; render(); };
+  }
+
+  function render(){
+    var app = document.getElementById("app");
+    var pk = cur();
+    var mode = !pk ? "first" : ui.mode;
+    if (!pk) ui.month = NOW;
+    if (mode) { formScreen(pk, mode); return; }
+    state.active = pk.id;
+    var mo = pk.months[ui.month] || null;
+    if (state.cats.indexOf(ui.cat) < 0) ui.cat = state.cats[0];
+    var canPrev = ui.month > earliest(), canNext = ui.month < shift(NOW, 1);
+
+    var head =
+      '<div class="mnav"><button class="mb" id="pm" aria-label="Previous month"' + (canPrev ? "" : " disabled") + '>\u2039</button>' +
+      '<div class="mt">' + mlabel(ui.month) + (ui.month === NOW ? "" : '<button class="link" id="tonow">Back to this month</button>') + '</div>' +
+      '<button class="mb" id="nm" aria-label="Next month"' + (canNext ? "" : " disabled") + '>\u203A</button></div>' +
+      '<div class="tabs" role="tablist" aria-label="Pockets">' + state.pockets.map(function(q){
+        var qm = q.months[ui.month];
+        return '<button class="tab" role="tab" aria-selected="' + (q.id === pk.id) + '" data-pk="' + q.id + '"><span class="tn">' + esc(q.name) + '</span><span class="tv">' + (qm ? peso(totals(qm).left) : "Not set") + '</span></button>';
+      }).join("") + '<button class="tab new" id="newpk">+ New pocket</button></div>';
+    var delBtn = '<button class="link" id="delpk">' + (ui.confirmDel ? "Tap again to delete this pocket and all its months" : "Delete this pocket") + '</button>';
+
+    if (!mo) {
+      app.innerHTML = head +
+        '<div class="card setup"><p><b>Set the amount for ' + mlabel(ui.month) + '</b><br><span class="lbl">' + esc(pk.name) + ' has no amount for this month yet. You can change it later.</span></p>' +
+        '<div class="form"><label class="lbl" for="ms">Starting amount</label><input class="amt" id="ms" inputmode="decimal" placeholder="0.00" value="' + esc(ui.f ? ui.f.start : lastStart(pk, ui.month)) + '">' +
+        '<p class="err" role="alert">' + esc(ui.err) + '</p><button class="main" id="msgo">Start ' + mname(ui.month) + '</button></div></div>' +
+        monthList(pk) + '<div class="foot">' + delBtn + '</div>';
+      var ms = document.getElementById("ms");
+      var startMonth = function(){
+        var n = parseStart(ms.value);
+        if (n === null) { ui.f = { name: "", start: ms.value }; ui.err = "Enter an amount of 0 or more."; render(); return; }
+        pk.months[ui.month] = { start: n, entries: [] }; ui.f = null; ui.err = ""; save(); render();
+      };
+      document.getElementById("msgo").onclick = startMonth;
+      ms.onkeydown = function(e){ if (e.key === "Enter") startMonth(); };
+    } else {
+      var t = totals(mo);
+      var pct = t.pool > 0 ? Math.max(0, Math.min(100, (t.left / t.pool) * 100)) : 0;
+      var list = mo.entries.slice().reverse().map(itemHTML).join("");
+      app.innerHTML = head +
+        '<div class="card note" aria-live="polite"><div class="lbl">' + esc(pk.name) + ' remaining</div>' +
+        '<div class="big' + (t.left < 0 ? ' neg' : '') + '">' + peso(t.left) + '</div>' +
+        '<div class="bar" role="img" aria-label="' + Math.round(pct) + '% remaining"><div class="fill" style="width:' + pct + '%"></div></div>' +
+        '<div class="sub"><span>Spent: ' + peso(t.spent) + '</span><span>Total: ' + peso(t.pool) + '</span></div>' +
+        (t.left < 0 ? '<p class="warn">You\u2019ve gone over this pocket.</p>' : '') + '</div>' +
+        '<div class="form entry"><input class="amt" id="amt" inputmode="decimal" placeholder="Amount (e.g. 200)" aria-label="Amount" value="' + esc(ui.dAmt || "") + '">' +
+        '<input id="note" placeholder="What for? (optional)" aria-label="Note" maxlength="60" value="' + esc(ui.dNote || "") + '">' +
+        chips(ui.cat) +
+        '<p class="err" id="err" role="alert">' + (ui.editId ? "" : esc(ui.err)) + '</p>' +
+        '<div class="row"><button id="out">\u2212 Expense</button><button class="in" id="in">+ Income</button></div></div>' +
+        summary(mo, t) + monthList(pk) +
+        '<h2>History</h2>' +
+        (list ? '<ul>' + list + '</ul>' : '<p class="empty">No entries yet. Add your first expense above.</p>') +
+        '<div class="foot"><button class="link" id="editpk">Edit pocket</button>' + delBtn + '</div>';
+    }
+
+    document.getElementById("pm").onclick = function(){ goMonth(shift(ui.month, -1)); };
+    document.getElementById("nm").onclick = function(){ goMonth(shift(ui.month, 1)); };
+    var tn = document.getElementById("tonow");
+    if (tn) tn.onclick = function(){ goMonth(NOW); };
+    Array.prototype.forEach.call(document.querySelectorAll("[data-m]"), function(b){ b.onclick = function(){ goMonth(b.getAttribute("data-m")); }; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-pk]"), function(b){
+      b.onclick = function(){ state.active = b.getAttribute("data-pk"); ui.editId = null; ui.err = ""; ui.f = null; ui.confirmDel = false; ui.dAmt = ""; ui.dNote = ""; save(); render(); };
+    });
+    document.getElementById("newpk").onclick = function(){ ui.mode = "new"; ui.f = null; ui.err = ""; render(); };
+    document.getElementById("delpk").onclick = function(){
+      if (!ui.confirmDel) { ui.confirmDel = true; render(); return; }
+      state.pockets = state.pockets.filter(function(q){ return q.id !== pk.id; });
+      state.active = null; ui.confirmDel = false; ui.editId = null; save(); render();
+    };
+    if (!mo) return;
+
+    var amt = document.getElementById("amt"), note = document.getElementById("note");
+    function keep(){ ui.dAmt = amt.value; ui.dNote = note.value; }
+    var allChips = document.querySelectorAll(".chip[data-cat]");
+    Array.prototype.forEach.call(allChips, function(b){
+      b.onclick = function(){
+        ui.cat = b.getAttribute("data-cat");
+        Array.prototype.forEach.call(allChips, function(x){ x.setAttribute("aria-checked", x === b ? "true" : "false"); });
+      };
+    });
+    document.getElementById("addcat").onclick = function(){ keep(); ui.addingCat = !ui.addingCat; ui.catErr = ""; render(); var nc = document.getElementById("newcat"); if (nc) nc.focus(); };
+    document.getElementById("mgcat").onclick = function(){ keep(); ui.manage = !ui.manage; render(); };
+    var sc = document.getElementById("savecat");
+    if (sc) {
+      var addCat = function(){
+        var name = document.getElementById("newcat").value.trim();
+        var dup = state.cats.some(function(c){ return c.toLowerCase() === name.toLowerCase(); });
+        keep();
+        if (!name) { ui.catErr = "Type a category name."; render(); return; }
+        if (dup) { ui.catErr = "You already have that category."; render(); return; }
+        state.cats.push(name); ui.cat = name; ui.addingCat = false; ui.catErr = ""; save(); render();
+      };
+      sc.onclick = addCat;
+      document.getElementById("newcat").onkeydown = function(e){ if (e.key === "Enter") addCat(); };
+    }
+    Array.prototype.forEach.call(document.querySelectorAll("[data-del]"), function(b){
+      b.onclick = function(){
+        var name = b.getAttribute("data-del");
+        keep();
+        state.cats = state.cats.filter(function(c){ return c !== name; });
+        if (ui.cat === name) ui.cat = state.cats[0];
+        save(); render();
+      };
+    });
+
+    function add(type){
+      var n = parse(amt.value);
+      if (n === null) { keep(); ui.err = "Enter an amount greater than 0."; render(); document.getElementById("amt").focus(); return; }
+      mo.entries.push({ id: uid(), type: type, amount: n, note: note.value.trim(), cat: type === "out" ? ui.cat : "", ts: Date.now() });
+      ui.err = ""; ui.dAmt = ""; ui.dNote = ""; save(); render(); document.getElementById("amt").focus();
+    }
+    document.getElementById("out").onclick = function(){ add("out"); };
+    document.getElementById("in").onclick = function(){ add("in"); };
+    amt.onkeydown = note.onkeydown = function(e){ if (e.key === "Enter") add("out"); };
+    document.getElementById("editpk").onclick = function(){ ui.mode = "edit"; ui.f = null; ui.err = ""; render(); };
+
+    Array.prototype.forEach.call(document.querySelectorAll("li button[data-id]"), function(b){
+      b.onclick = function(){
+        var id = b.getAttribute("data-id");
+        mo.entries = mo.entries.filter(function(e){ return e.id !== id; });
+        if (ui.editId === id) ui.editId = null;
+        save(); render();
+      };
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("li button[data-edit]"), function(b){
+      b.onclick = function(){ ui.editId = b.getAttribute("data-edit"); ui.err = ""; render(); var ea = document.getElementById("ea"); if (ea) ea.focus(); };
+    });
+    var es = document.getElementById("esave");
+    if (es) {
+      es.onclick = function(){
+        var n = parse(document.getElementById("ea").value);
+        if (n === null) { ui.err = "Enter an amount greater than 0."; render(); return; }
+        var id = ui.editId;
+        mo.entries.forEach(function(e){
+          if (e.id === id) {
+            e.amount = n; e.note = document.getElementById("en").value.trim();
+            var ec = document.getElementById("ec"); if (ec) e.cat = ec.value;
+          }
+        });
+        ui.editId = null; ui.err = ""; save(); render();
+      };
+      document.getElementById("ecancel").onclick = function(){ ui.editId = null; ui.err = ""; render(); };
+    }
+  }
+  render();
+})();
+</script>
+</body>
+</html>
