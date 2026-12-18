@@ -15,7 +15,7 @@ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:en
 :root[data-theme="dark"]{--bg:#0B1820;--surface:#12252F;--ink:#E6EEF2;--muted:#8FA3AF;--line:#223844;--out:#FF8A80;--on-out:#2B0A08;--in:#6FD6A6;--on-in:#07271B}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *,*::before,*::after{box-sizing:inherit}
-body{margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+body{color-scheme:light dark;margin:0;background:var(--bg);color:var(--ink);font:400 16px/1.5 "DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
 main{max-width:440px;margin:0 auto;padding:22px 16px 56px}
 h1{font:700 22px/1 "Bricolage Grotesque","DM Sans",system-ui,sans-serif;margin:0 0 18px;letter-spacing:-.01em}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px 20px}
@@ -101,6 +101,7 @@ li.due{display:block}
 .st{font-weight:500}.st.bad{color:var(--out)}.st.ok{color:var(--in)}
 .payrow{display:grid;gap:10px;margin-top:12px}
 .fl{display:grid;gap:4px}
+input[type="date"]{min-height:50px}
 .due .a .d{text-align:right;font-weight:400}
 .setup p{margin:0 0 14px}
 @media (prefers-reduced-motion:reduce){.fill{transition:none}}
@@ -197,6 +198,19 @@ li.due{display:block}
   function goMonth(k){ ui.month = k; ui.editId = null; ui.err = ""; ui.confirmDel = false; ui.dAmt = ""; ui.dNote = ""; ui.payId = null; ui.dueEdit = null; ui.dd = null; ui.showAll = false; render(); }
 
   function dueDate(key, day){ var p = key.split("-"); var last = new Date(+p[0], +p[1], 0).getDate(); return new Date(+p[0], +p[1] - 1, Math.min(day, last)); }
+  function pad2(n){ return (n < 10 ? "0" : "") + n; }
+  function isoOf(key, day){ var d = dueDate(key, day); return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); }
+  function defDate(){
+    if (ui.month === NOW) { var t = new Date(); return t.getFullYear() + "-" + pad2(t.getMonth() + 1) + "-" + pad2(t.getDate()); }
+    return ui.month + "-01";
+  }
+  function parseISO(v){
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v || ""));
+    if (!m) return null;
+    var mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+    return { key: m[1] + "-" + m[2], day: d };
+  }
   function daysLeft(key, day){ var t = new Date(); t = new Date(t.getFullYear(), t.getMonth(), t.getDate()); return Math.round((dueDate(key, day) - t) / 864e5); }
   function attention(){
     var n = 0, lim = shift(NOW, 1), keys = {};
@@ -275,7 +289,7 @@ li.due{display:block}
       if (it.kind === "due" && ui.dueEdit === it.id) {
         var d = it.ref;
         return '<li class="edit"><div class="t"><input id="dn" maxlength="30" value="' + esc(d.name) + '" aria-label="Name">' +
-          '<div class="row"><input id="da" inputmode="decimal" value="' + d.amount + '" aria-label="Amount"><input id="dy" inputmode="numeric" maxlength="2" value="' + d.day + '" aria-label="Due day"></div>' +
+          '<label class="fl"><span class="lbl">Amount</span><input id="da" inputmode="decimal" value="' + d.amount + '"></label><label class="fl"><span class="lbl">Due date</span><input type="date" id="dy" value="' + isoOf(ui.month, d.day) + '"></label>' +
           '<p class="err" role="alert">' + esc(ui.err) + '</p><div class="row"><button class="main" id="dsave">Save</button><button class="link" id="dcancel">Cancel</button></div></div></li>';
       }
       var st = statusOf(ui.month, it);
@@ -300,7 +314,7 @@ li.due{display:block}
           '<div class="row"><label class="fl"><span class="lbl">Amount borrowed</span><input id="lp" inputmode="decimal" value="' + l.principal + '"></label>' +
           '<label class="fl"><span class="lbl">Interest % a month</span><input id="lr" inputmode="decimal" value="' + l.rate + '"></label></div>' +
           '<div class="row"><label class="fl"><span class="lbl">Number of months</span><input id="lm" inputmode="numeric" maxlength="2" value="' + l.months + '"></label>' +
-          '<label class="fl"><span class="lbl">Due day</span><input id="ly" inputmode="numeric" maxlength="2" value="' + l.day + '"></label></div>' +
+          '<label class="fl"><span class="lbl">First payment date</span><input type="date" id="ly" value="' + isoOf(l.startKey, l.day) + '"></label></div>' +
           '<label class="fl"><span class="lbl">Exact monthly payment (optional)</span><input id="lx" inputmode="decimal" value="' + (l.exact || "") + '"></label>' +
           '<p class="err" role="alert">' + esc(ui.err) + '</p><div class="row"><button class="main" id="lsave">Save</button><button class="link" id="lcancel">Cancel</button></div></div></li>';
       }
@@ -322,12 +336,12 @@ li.due{display:block}
       '<button type="button" class="chip" role="radio" aria-checked="' + isLoan + '" data-kind="loan">Installment loan</button></div>' +
       '<div class="chips"><button type="button" class="chip" data-qn="ShopeePayLater">ShopeePayLater</button><button type="button" class="chip" data-qn="GCash loan">GCash loan</button></div>' +
       '<input id="nn" maxlength="30" placeholder="What do you need to pay?" aria-label="Name" value="' + esc(dd.name || "") + '">' +
-      '<div class="row"><input class="amt" id="na" inputmode="decimal" placeholder="' + (isLoan ? "Amount borrowed" : "Amount") + '" aria-label="' + (isLoan ? "Amount borrowed" : "Amount") + '" value="' + esc(dd.amt || "") + '">' +
-      '<input class="amt" id="ny" inputmode="numeric" maxlength="2" placeholder="Due day" aria-label="Due day of the month, 1 to 31" value="' + esc(dd.day || "") + '"></div>' +
+      '<input class="amt" id="na" inputmode="decimal" placeholder="' + (isLoan ? "Amount borrowed" : "Amount") + '" aria-label="' + (isLoan ? "Amount borrowed" : "Amount") + '" value="' + esc(dd.amt || "") + '">' +
+      '<label class="fl"><span class="lbl">' + (isLoan ? "First payment date" : "Due date") + '</span><input type="date" id="ny" value="' + esc(dd.date || defDate()) + '"></label>' +
       (isLoan ? '<div class="row"><input id="nr" inputmode="decimal" placeholder="Interest % a month" aria-label="Interest percent a month" value="' + esc(dd.rate || "") + '">' +
         '<input id="nmo" inputmode="numeric" maxlength="2" placeholder="No. of months" aria-label="Number of months" value="' + esc(dd.mon || "") + '"></div>' +
         '<input id="nx" inputmode="decimal" placeholder="Exact monthly payment (optional)" aria-label="Exact monthly payment, optional" value="' + esc(dd.ex || "") + '">' +
-        '<p class="lbl" style="margin:0">First payment is in ' + mlabel(ui.month) + '. After that it shows up in each month by itself until the last payment. Interest is worked out on the amount borrowed, the same every month.</p>' : '') +
+        '<p class="lbl" style="margin:0">The first payment is on the date you pick. After that it shows up every month on the same day until the last payment. Interest is worked out on the amount borrowed, the same every month.</p>' : '') +
       '<p class="err" role="alert">' + (ui.dueEdit || ui.loanEdit ? "" : esc(ui.err)) + '</p><button class="main" id="dadd">' + (isLoan ? "Add installment" : "Add payment") + '</button></div>' +
       '<h2>Payments for ' + mname(ui.month) + '</h2>' +
       (list.length ? '<ul>' + items + '</ul>' :
@@ -336,7 +350,7 @@ li.due{display:block}
 
     wireNav();
     var nn = document.getElementById("nn"), na = document.getElementById("na"), ny = document.getElementById("ny");
-    function draft(){ ui.dd = { name: nn.value, amt: na.value, day: ny.value, rate: val("nr"), mon: val("nmo"), ex: val("nx") }; }
+    function draft(){ ui.dd = { name: nn.value, amt: na.value, date: ny.value, rate: val("nr"), mon: val("nmo"), ex: val("nx") }; }
     Array.prototype.forEach.call(document.querySelectorAll("[data-qn]"), function(b){
       b.onclick = function(){ nn.value = b.getAttribute("data-qn"); na.focus(); };
     });
@@ -344,23 +358,23 @@ li.due{display:block}
       b.onclick = function(){ draft(); ui.addKind = b.getAttribute("data-kind"); ui.err = ""; render(); };
     });
     function addItem(){
-      var name = nn.value.trim(), amt = parse(na.value), day = parseInt(ny.value, 10);
+      var name = nn.value.trim(), amt = parse(na.value), dv = parseISO(ny.value);
       draft();
       function fail(msg){ ui.err = msg; render(); }
       if (!name) return fail("Type what you need to pay.");
       if (amt === null) return fail("Enter an amount greater than 0.");
-      if (!(day >= 1 && day <= 31)) return fail("Enter a due day from 1 to 31.");
+      if (!dv) return fail("Pick a date from the calendar.");
       if (isLoan) {
         var rt = val("nr").trim() === "" ? 0 : parseStart(val("nr")), mon = parseInt(val("nmo"), 10), exs = val("nx").trim(), ex = exs === "" ? null : parse(exs);
         if (rt === null) return fail("Enter the interest as a number, like 3. Use 0 if there is none.");
         if (!(mon >= 1 && mon <= 60)) return fail("Enter how many months, from 1 to 60.");
         if (exs !== "" && ex === null) return fail("The exact monthly payment must be more than 0, or leave it empty.");
-        state.loans.push({ id: uid(), name: name, principal: amt, rate: rt, months: mon, startKey: ui.month, day: day, exact: ex, paid: {} });
+        state.loans.push({ id: uid(), name: name, principal: amt, rate: rt, months: mon, startKey: dv.key, day: dv.day, exact: ex, paid: {} });
       } else {
-        if (!state.dues[ui.month]) state.dues[ui.month] = [];
-        state.dues[ui.month].push({ id: uid(), name: name, amount: amt, day: day, paid: null, pid: null, eid: null });
+        if (!state.dues[dv.key]) state.dues[dv.key] = [];
+        state.dues[dv.key].push({ id: uid(), name: name, amount: amt, day: dv.day, paid: null, pid: null, eid: null });
       }
-      ui.dd = null; ui.err = ""; save(); render();
+      ui.month = dv.key; ui.dd = null; ui.err = ""; save(); render();
     }
     document.getElementById("dadd").onclick = addItem;
     nn.onkeydown = na.onkeydown = ny.onkeydown = function(e){ if (e.key === "Enter") addItem(); };
@@ -417,11 +431,18 @@ li.due{display:block}
     if (ds) {
       ds.onclick = function(){
         var it = findItem(ui.dueEdit); if (!it) return;
-        var name = val("dn").trim(), amt = parse(val("da")), day = parseInt(val("dy"), 10);
+        var name = val("dn").trim(), amt = parse(val("da")), dv = parseISO(val("dy"));
         if (!name) { ui.err = "Type what you need to pay."; render(); return; }
         if (amt === null) { ui.err = "Enter an amount greater than 0."; render(); return; }
-        if (!(day >= 1 && day <= 31)) { ui.err = "Enter a due day from 1 to 31."; render(); return; }
-        it.ref.name = name; it.ref.amount = amt; it.ref.day = day; ui.dueEdit = null; ui.err = ""; save(); render();
+        if (!dv) { ui.err = "Pick a date from the calendar."; render(); return; }
+        it.ref.name = name; it.ref.amount = amt; it.ref.day = dv.day;
+        if (dv.key !== ui.month) {
+          state.dues[ui.month] = (state.dues[ui.month] || []).filter(function(d){ return d.id !== it.id; });
+          if (!state.dues[dv.key]) state.dues[dv.key] = [];
+          state.dues[dv.key].push(it.ref);
+          ui.month = dv.key;
+        }
+        ui.dueEdit = null; ui.err = ""; save(); render();
       };
       document.getElementById("dcancel").onclick = function(){ ui.dueEdit = null; ui.err = ""; render(); };
     }
@@ -441,12 +462,12 @@ li.due{display:block}
     if (ls) {
       ls.onclick = function(){
         var l = state.loans.filter(function(x){ return x.id === ui.loanEdit; })[0]; if (!l) return;
-        var name = val("ln").trim(), pr = parse(val("lp")), rt = val("lr").trim() === "" ? 0 : parseStart(val("lr")), mon = parseInt(val("lm"), 10), day = parseInt(val("ly"), 10), exs = val("lx").trim(), ex = exs === "" ? null : parse(exs);
+        var name = val("ln").trim(), pr = parse(val("lp")), rt = val("lr").trim() === "" ? 0 : parseStart(val("lr")), mon = parseInt(val("lm"), 10), dv = parseISO(val("ly")), exs = val("lx").trim(), ex = exs === "" ? null : parse(exs);
         var msg = !name ? "Type a name." : pr === null ? "Enter the amount borrowed." : rt === null ? "Enter the interest as a number." :
-          !(mon >= 1 && mon <= 60) ? "Enter how many months, from 1 to 60." : !(day >= 1 && day <= 31) ? "Enter a due day from 1 to 31." :
+          !(mon >= 1 && mon <= 60) ? "Enter how many months, from 1 to 60." : !dv ? "Pick the first payment date." :
           (exs !== "" && ex === null) ? "The exact monthly payment must be more than 0, or leave it empty." : "";
         if (msg) { ui.err = msg; render(); return; }
-        l.name = name; l.principal = pr; l.rate = rt; l.months = mon; l.day = day; l.exact = ex;
+        l.name = name; l.principal = pr; l.rate = rt; l.months = mon; l.day = dv.day; l.startKey = dv.key; l.exact = ex;
         ui.loanEdit = null; ui.err = ""; save(); render();
       };
       document.getElementById("lcancel").onclick = function(){ ui.loanEdit = null; ui.err = ""; render(); };
